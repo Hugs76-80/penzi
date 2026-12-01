@@ -31,6 +31,9 @@ def _message(outcome: StartOutcome, code: str) -> str:
     if error == StartError.INVALID_GENDER:
         return templates.invalid_gender()
 
+    if error == StartError.INVALID_CHARACTERS:
+        return templates.start_invalid_characters()
+
     if error == StartError.FIELD_TOO_LONG:
         return templates.start_text_too_long()
 

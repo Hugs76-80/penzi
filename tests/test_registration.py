@@ -169,3 +169,57 @@ def test_length_limits_match_the_database_columns():
 def test_phone_must_be_in_stored_format():
     with pytest.raises(ValueError):
         registration.start_registration(None, "0712345678", FIELDS)
+        
+@pytest.mark.parametrize(
+    ("typed", "saved"),
+    [
+        ("jamal jalang'o", "Jamal Jalang'o"),
+        ("JAMAL JALANG'O", "Jamal Jalang'o"),
+        ("mary-anne wanjiku", "Mary-Anne Wanjiku"),
+    ],
+)
+def test_the_name_is_saved_with_a_capital_on_every_word(db, typed, saved):
+    outcome = registration.start_registration(db, PHONE, fields_with(0, typed))
+    assert outcome.user.name == saved
+
+
+@pytest.mark.parametrize(
+    ("typed", "saved"),
+    [("nairobi", "Nairobi"), ("UASIN GISHU", "Uasin Gishu"), ("taita-taveta", "Taita-Taveta")],
+)
+def test_the_county_is_saved_with_a_capital_on_every_word(db, typed, saved):
+    outcome = registration.start_registration(db, PHONE, fields_with(3, typed))
+    assert outcome.user.county == saved
+
+
+def test_the_town_is_saved_with_a_capital_on_every_word(db):
+    outcome = registration.start_registration(db, PHONE, fields_with(4, "kasarani estate"))
+    assert outcome.user.town == "Kasarani Estate"
+
+
+def test_a_town_may_contain_digits(db):
+    outcome = registration.start_registration(db, PHONE, fields_with(4, "section 58"))
+    assert outcome.error is None
+    assert outcome.user.town == "Section 58"
+
+
+@pytest.mark.parametrize(
+    ("index", "value"),
+    [
+        (0, "Jamal2"),
+        (0, "<script>"),
+        (0, "Jamal; DROP TABLE users"),
+        (3, "Nairobi1"),
+        (3, "Mombasa!"),
+        (4, "Bamburi<>"),
+        (4, "58"),
+    ],
+)
+def test_names_and_places_with_unsafe_characters_are_refused(db, index, value):
+    outcome = registration.start_registration(db, PHONE, fields_with(index, value))
+    assert outcome.error == StartError.INVALID_CHARACTERS
+
+
+def test_a_message_with_unsafe_characters_saves_nothing(db):
+    registration.start_registration(db, PHONE, fields_with(0, "<script>"))
+    assert count_users(db) == 0

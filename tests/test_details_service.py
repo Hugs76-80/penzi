@@ -58,20 +58,38 @@ def test_the_pdf_example_is_stored_the_way_the_pdf_shows_it(db):
 
 def test_extra_spaces_are_cleaned(db):
     register(db)
-    messy = ["  senior   diploma ", " driver ", " single", "christian ", "  mijikenda"]
+    messy = ["  diploma ", " driver ", " single", "christian ", "  mijikenda"]
     user = registration.save_user_details(db, PHONE, messy).user
-    assert user.education == "Senior diploma"
+    assert user.education == "Diploma"
     assert user.profession == "Driver"
 
 
-def test_capitals_inside_a_value_are_kept_and_marital_status_is_lowercased(db):
+def test_every_word_of_a_profession_gets_a_capital(db):
     register(db)
-    fields = ["BSc Computer Science", "ICT Officer", "SINGLE", "Seventh-day Adventist", "Luo"]
+    fields = fields_with(1, "senior  software   engineer")
     user = registration.save_user_details(db, PHONE, fields).user
-    assert user.education == "BSc Computer Science"
-    assert user.profession == "ICT Officer"
+    assert user.profession == "Senior Software Engineer"
+
+
+def test_listed_options_are_matched_ignoring_case(db):
+    register(db)
+    fields = ["DIPLOMA", "driver", "SINGLE", "CHRISTIAN", "MIJIKENDA"]
+    user = registration.save_user_details(db, PHONE, fields).user
+    assert user.education == "Diploma"
     assert user.marital_status == "single"
-    assert user.religion == "Seventh-day Adventist"
+    assert user.religion == "Christian"
+    assert user.ethnicity == "Mijikenda"
+
+
+def test_alternative_spellings_are_accepted(db):
+    register(db)
+    fields = ["degree", "nurse", "widow", "islam", "gusii"]
+    user = registration.save_user_details(db, PHONE, fields).user
+    assert user.education == "Graduate"
+    assert user.profession == "Nurse"
+    assert user.marital_status == "widowed"
+    assert user.religion == "Muslim"
+    assert user.ethnicity == "Kisii"
 
 
 def test_an_unregistered_sender_is_told_to_register(db):
@@ -97,29 +115,45 @@ def test_an_empty_field_is_refused(db, index, value):
     assert outcome.error == DetailsError.MISSING_FIELD
 
 
-@pytest.mark.parametrize(
-    ("index", "limit"), [(0, 50), (1, 50), (2, 30), (3, 30), (4, 50)]
-)
-def test_a_value_over_its_column_size_is_refused(db, index, limit):
+def test_a_profession_over_its_column_size_is_refused(db):
     register(db)
-    outcome = registration.save_user_details(
-        db, PHONE, fields_with(index, "a" * (limit + 1))
-    )
+    outcome = registration.save_user_details(db, PHONE, fields_with(1, "a" * 51))
     assert outcome.error == DetailsError.FIELD_TOO_LONG
 
 
-@pytest.mark.parametrize(
-    ("index", "limit"), [(0, 50), (1, 50), (2, 30), (3, 30), (4, 50)]
-)
-def test_a_value_exactly_at_its_column_size_is_allowed(db, index, limit):
+def test_a_profession_exactly_at_its_column_size_is_allowed(db):
     register(db)
-    outcome = registration.save_user_details(db, PHONE, fields_with(index, "a" * limit))
+    outcome = registration.save_user_details(db, PHONE, fields_with(1, "a" * 50))
     assert outcome.error is None
+
+
+@pytest.mark.parametrize(
+    ("index", "value", "error"),
+    [
+        (0, "kindergarten", DetailsError.INVALID_EDUCATION),
+        (2, "complicated", DetailsError.INVALID_MARITAL_STATUS),
+        (3, "pastafarian", DetailsError.INVALID_RELIGION),
+        (4, "unknown tribe", DetailsError.INVALID_ETHNICITY),
+    ],
+)
+def test_a_value_that_is_not_on_the_list_is_refused(db, index, value, error):
+    register(db)
+    outcome = registration.save_user_details(db, PHONE, fields_with(index, value))
+    assert outcome.error == error
+
+
+@pytest.mark.parametrize(
+    "profession", ["driver<script>", "driver1", "driver; DROP TABLE users"]
+)
+def test_a_profession_with_unsafe_characters_is_refused(db, profession):
+    register(db)
+    outcome = registration.save_user_details(db, PHONE, fields_with(1, profession))
+    assert outcome.error == DetailsError.INVALID_CHARACTERS
 
 
 def test_a_refused_message_changes_nothing(db):
     register(db)
-    registration.save_user_details(db, PHONE, fields_with(4, ""))
+    registration.save_user_details(db, PHONE, fields_with(2, "complicated"))
     user = user_repo.get_by_phone(db, PHONE)
     assert user.education is None
     assert user.registration_stage == "STARTED"
@@ -148,10 +182,5 @@ def test_phone_must_be_in_stored_format():
         registration.save_user_details(None, "0712345678", FIELDS)
 
 
-def test_length_limits_match_the_database_columns():
-    columns = User.__table__.c
-    assert registration.EDUCATION_MAX == columns.education.type.length
-    assert registration.PROFESSION_MAX == columns.profession.type.length
-    assert registration.MARITAL_STATUS_MAX == columns.marital_status.type.length
-    assert registration.RELIGION_MAX == columns.religion.type.length
-    assert registration.ETHNICITY_MAX == columns.ethnicity.type.length
+def test_the_profession_limit_matches_the_database_column():
+    assert registration.PROFESSION_MAX == User.__table__.c.profession.type.length

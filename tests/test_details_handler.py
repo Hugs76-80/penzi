@@ -1,9 +1,12 @@
+import pytest
+
 from app.config import settings
 from app.core import templates
 from app.core.parser import parse
 from app.handlers import details, start
 from app.repositories import user_repo
 from app.schemas.sms import Reply
+from app.services import profile_rules as rules
 
 PHONE = "254712345678"
 CODE = settings.shortcode
@@ -60,12 +63,43 @@ def test_an_empty_field_shows_the_format(db):
     assert replies[0].text == templates.details_format_error(CODE)
 
 
-def test_a_value_that_is_too_long_is_refused(db):
+def test_a_profession_that_is_too_long_is_refused(db):
     register(db)
     replies = details.handle(
-        db, PHONE, ["a" * 51, "driver", "single", "christian", "luo"]
+        db, PHONE, ["diploma", "a" * 51, "single", "christian", "luo"]
     )
     assert replies[0].text == templates.details_text_too_long()
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (
+            ["kindergarten", "driver", "single", "christian", "luo"],
+            templates.invalid_education(rules.EDUCATION),
+        ),
+        (
+            ["diploma", "driver", "complicated", "christian", "luo"],
+            templates.invalid_marital_status(rules.MARITAL_STATUS),
+        ),
+        (
+            ["diploma", "driver", "single", "pastafarian", "luo"],
+            templates.invalid_religion(rules.RELIGION),
+        ),
+        (
+            ["diploma", "driver", "single", "christian", "unknown tribe"],
+            templates.invalid_ethnicity(),
+        ),
+        (
+            ["diploma", "driver<b>", "single", "christian", "luo"],
+            templates.invalid_profession(),
+        ),
+    ],
+)
+def test_each_kind_of_bad_value_gets_its_own_message(db, args, expected):
+    register(db)
+    replies = details.handle(db, PHONE, args)
+    assert replies[0].text == expected
 
 
 def test_a_refused_message_saves_nothing(db):

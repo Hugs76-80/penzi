@@ -273,3 +273,66 @@ def test_details_updated_points_to_matching():
         "Your details have been updated.\n"
         "To search for a MPENZI, SMS match#age#town to 22141."
     )   
+def test_start_invalid_characters_lists_what_is_allowed():
+    assert t.start_invalid_characters() == (
+        "Names and places can only contain letters, spaces, hyphens and "
+        "apostrophes. Please try again."
+    )
+
+
+def test_invalid_education_lists_the_choices():
+    assert t.invalid_education(("Primary", "Diploma")) == (
+        "Education must be one of: Primary, Diploma. Please try again."
+    )
+
+
+def test_invalid_marital_status_lists_the_choices():
+    assert t.invalid_marital_status(("single", "married")) == (
+        "Marital status must be one of: single, married. Please try again."
+    )
+
+
+def test_invalid_religion_lists_the_choices():
+    assert t.invalid_religion(("Christian", "Muslim")) == (
+        "Religion must be one of: Christian, Muslim. Please try again."
+    )
+
+
+def test_invalid_ethnicity_asks_for_the_spelling_or_other():
+    assert t.invalid_ethnicity() == (
+        "We did not recognise that community. Please check the spelling, or send Other."
+    )
+
+
+def test_invalid_profession_lists_what_is_allowed():
+    assert t.invalid_profession() == (
+        "Profession can only contain letters, spaces, hyphens and "
+        "apostrophes. Please try again."
+    )
+
+
+def test_description_format_error_shows_the_example():
+    assert t.description_format_error() == (
+        "Please add a short description after the word MYSELF.\n"
+        "E.g., MYSELF chocolate, lovely, sexy etc."
+    )
+
+
+def test_description_too_long_states_the_limit():
+    assert t.description_too_long(160) == (
+        "Your description is too long. Please keep it to 160 characters or fewer."
+    )
+
+
+def test_description_invalid_characters_names_the_problem():
+    assert t.description_invalid_characters() == (
+        "Your description contains characters we cannot accept, "
+        "such as < or >. Please try again."
+    )
+
+
+def test_description_updated_points_to_matching():
+    assert t.description_updated(CODE) == (
+        "Your description has been updated.\n"
+        "To search for a MPENZI, SMS match#age#town to 22141."
+    )

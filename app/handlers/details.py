@@ -4,6 +4,7 @@ from app.config import settings
 from app.core import templates
 from app.models.user import RegistrationStage
 from app.schemas.sms import Reply
+from app.services import profile_rules as rules
 from app.services import registration
 from app.services.registration import DetailsError, DetailsOutcome
 
@@ -22,6 +23,21 @@ def _message(outcome: DetailsOutcome, code: str) -> str:
 
     if error == DetailsError.FIELD_TOO_LONG:
         return templates.details_text_too_long()
+
+    if error == DetailsError.INVALID_CHARACTERS:
+        return templates.invalid_profession()
+
+    if error == DetailsError.INVALID_EDUCATION:
+        return templates.invalid_education(rules.EDUCATION)
+
+    if error == DetailsError.INVALID_MARITAL_STATUS:
+        return templates.invalid_marital_status(rules.MARITAL_STATUS)
+
+    if error == DetailsError.INVALID_RELIGION:
+        return templates.invalid_religion(rules.RELIGION)
+
+    if error == DetailsError.INVALID_ETHNICITY:
+        return templates.invalid_ethnicity()
 
     return templates.details_format_error(code)
 

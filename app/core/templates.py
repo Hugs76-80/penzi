@@ -230,3 +230,59 @@ def details_updated(code: str) -> str:
         "Your details have been updated.\n"
         f"To search for a MPENZI, SMS match#age#town to {code}."
     )
+def start_invalid_characters() -> str:
+    return (
+        "Names and places can only contain letters, spaces, hyphens and "
+        "apostrophes. Please try again."
+    )
+
+
+def invalid_education(options: tuple[str, ...]) -> str:
+    return f"Education must be one of: {', '.join(options)}. Please try again."
+
+
+def invalid_marital_status(options: tuple[str, ...]) -> str:
+    return f"Marital status must be one of: {', '.join(options)}. Please try again."
+
+
+def invalid_religion(options: tuple[str, ...]) -> str:
+    return f"Religion must be one of: {', '.join(options)}. Please try again."
+
+
+def invalid_ethnicity() -> str:
+    return "We did not recognise that community. Please check the spelling, or send Other."
+
+
+def invalid_profession() -> str:
+    return (
+        "Profession can only contain letters, spaces, hyphens and "
+        "apostrophes. Please try again."
+    )
+
+
+def description_format_error() -> str:
+    return (
+        "Please add a short description after the word MYSELF.\n"
+        "E.g., MYSELF chocolate, lovely, sexy etc."
+    )
+
+
+def description_too_long(max_length: int) -> str:
+    return (
+        "Your description is too long. "
+        f"Please keep it to {max_length} characters or fewer."
+    )
+
+
+def description_invalid_characters() -> str:
+    return (
+        "Your description contains characters we cannot accept, "
+        "such as < or >. Please try again."
+    )
+
+
+def description_updated(code: str) -> str:
+    return (
+        "Your description has been updated.\n"
+        f"To search for a MPENZI, SMS match#age#town to {code}."
+    )

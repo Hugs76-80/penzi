@@ -129,3 +129,19 @@ def test_each_user_is_greeted_by_their_own_name(db):
     assert "Jamal" in for_jamal[0].text
     assert "Maria" in for_maria[0].text
     assert "Jamal" not in for_maria[0].text
+
+def test_unsafe_characters_in_the_name_are_refused(db):
+    replies = start.handle(db, PHONE, ["Jamal<b>", "29", "Male", "Mombasa", "Bamburi"])
+    assert replies[0].text == templates.start_invalid_characters()
+    assert user_repo.get_by_phone(db, PHONE) is None
+
+
+def test_the_saved_profile_has_capital_letters(db):
+    start.handle(db, PHONE, ["jamal jalang'o", "29", "male", "mombasa", "bamburi"])
+    user = user_repo.get_by_phone(db, PHONE)
+    assert (user.name, user.gender, user.county, user.town) == (
+        "Jamal Jalang'o",
+        "Male",
+        "Mombasa",
+        "Bamburi",
+    )
