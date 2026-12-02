@@ -4,15 +4,21 @@ from app.config import settings
 from app.core import templates
 from app.core.dispatcher import dispatch
 from app.models.user import RegistrationStage
-from app.repositories import user_repo
+from app.repositories import message_log_repo, user_repo
 
 PHONE = "254712345678"
 
 
 def test_full_registration_journey(db):
     steps = [
-        ("start#Jamal Jalang'o#29#Male#Mombasa#Bamburi", RegistrationStage.STARTED),
-        ("details#graduate#accountant#divorced#muslim#somali", RegistrationStage.DETAILS_DONE),
+        (
+            "start#Jamal Jalang'o#29#Male#Mombasa#Bamburi",
+            RegistrationStage.STARTED,
+        ),
+        (
+            "details#graduate#accountant#divorced#muslim#somali",
+            RegistrationStage.DETAILS_DONE,
+        ),
         ("MYSELF tall, dark and handsome", RegistrationStage.COMPLETE),
     ]
     for text, stage in steps:
@@ -27,7 +33,32 @@ def test_unknown_text_gets_the_help_message(db):
     assert [r.text for r in replies] == [templates.unknown_command(settings.shortcode)]
 
 
-@pytest.mark.parametrize("text", ["match#26-30#Nairobi", "NEXT", "YES", "0702556677", "DESCRIBE 0702556677"])
+@pytest.mark.parametrize(
+    "text",
+    ["match#26-30#Nairobi", "NEXT", "YES", "0702556677", "DESCRIBE 0702556677"],
+)
 def test_unbuilt_commands_get_the_placeholder(db, text):
     replies = dispatch(db, PHONE, text)
     assert [r.text for r in replies] == [templates.not_available_yet()]
+
+
+def test_dispatch_logs_the_message_and_its_reply(db):
+    replies = dispatch(db, PHONE, "hello there")
+    rows = message_log_repo.list_for_phone(db, PHONE)
+    assert [(r.direction, r.text) for r in rows] == [
+        ("IN", "hello there"),
+        ("OUT", replies[0].text),
+    ]
+
+
+def test_journey_logs_every_exchange_in_order(db):
+    messages = [
+        "start#Jamal Jalang'o#29#Male#Mombasa#Bamburi",
+        "details#graduate#accountant#divorced#muslim#somali",
+        "MYSELF tall, dark and handsome",
+    ]
+    for text in messages:
+        dispatch(db, PHONE, text)
+    rows = message_log_repo.list_for_phone(db, PHONE)
+    assert [r.direction for r in rows] == ["IN", "OUT"] * 3
+    assert [r.text for r in rows if r.direction == "IN"] == messages
