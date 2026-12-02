@@ -336,3 +336,6 @@ def test_description_updated_points_to_matching():
         "Your description has been updated.\n"
         "To search for a MPENZI, SMS match#age#town to 22141."
     )
+def test_not_available_yet_says_so():
+    assert "not available yet" in t.not_available_yet() 
+    

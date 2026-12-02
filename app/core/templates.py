@@ -286,3 +286,5 @@ def description_updated(code: str) -> str:
         "Your description has been updated.\n"
         f"To search for a MPENZI, SMS match#age#town to {code}."
     )
+def not_available_yet() -> str:
+    return "That feature is not available yet. Please try again soon."
