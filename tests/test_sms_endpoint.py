@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.main import app
 from app.repositories import message_log_repo
+from tests.helpers import ME, add_searcher, add_women
 
 
 @pytest.fixture
@@ -31,6 +32,15 @@ def test_registration_journey_over_http(client):
         assert replies[0]["to"] == "254712345678"
 
 
+def test_search_and_next_over_http(client, db):
+    add_searcher(db)
+    add_women(db, 5)
+    first = post(client, "0711111111", "match#26-30#Nairobi").json()["replies"]
+    second = post(client, "0711111111", "NEXT").json()["replies"]
+    assert [len(first), len(second)] == [2, 1]
+    assert {r["to"] for r in first + second} == {ME}
+
+
 def test_endpoint_logs_under_the_normalised_number(client, db):
     post(client, "0712345678", "hello there")
     rows = message_log_repo.list_for_phone(db, "254712345678")
@@ -44,6 +54,7 @@ def test_unreadable_sender_is_rejected(client):
 def test_missing_text_is_rejected(client):
     response = client.post("/api/sms/incoming", json={"from": "0712345678"})
     assert response.status_code == 422
-    
+
+
 def test_overlong_text_is_rejected(client):
     assert post(client, "0712345678", "x" * 1001).status_code == 422

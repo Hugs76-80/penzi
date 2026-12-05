@@ -5,6 +5,7 @@ from app.core import templates
 from app.core.dispatcher import dispatch
 from app.models.user import RegistrationStage
 from app.repositories import message_log_repo, user_repo
+from tests.helpers import ME, add_searcher, add_women
 
 PHONE = "254712345678"
 
@@ -32,11 +33,27 @@ def test_unknown_text_gets_the_help_message(db):
     replies = dispatch(db, PHONE, "hello there")
     assert [r.text for r in replies] == [templates.unknown_command(settings.shortcode)]
 
-@pytest.mark.parametrize("text", ["YES", "0702556677", "DESCRIBE 0702556677"])
 
+@pytest.mark.parametrize("text", ["YES", "0702556677", "DESCRIBE 0702556677"])
 def test_unbuilt_commands_get_the_placeholder(db, text):
     replies = dispatch(db, PHONE, text)
     assert [r.text for r in replies] == [templates.not_available_yet()]
+
+
+def test_match_and_next_are_routed_to_their_handlers(db):
+    add_searcher(db)
+    add_women(db, 5)
+    first = dispatch(db, ME, "match#26-30#Nairobi")
+    second = dispatch(db, ME, "NEXT")
+    assert [len(first), len(second)] == [2, 1]
+
+
+def test_a_two_reply_search_is_logged_as_one_in_and_two_out(db):
+    add_searcher(db)
+    add_women(db, 5)
+    dispatch(db, ME, "match#26-30#Nairobi")
+    rows = message_log_repo.list_for_phone(db, ME)
+    assert [r.direction for r in rows] == ["IN", "OUT", "OUT"]
 
 
 def test_dispatch_logs_the_message_and_its_reply(db):
