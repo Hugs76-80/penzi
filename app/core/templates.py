@@ -288,3 +288,46 @@ def description_updated(code: str) -> str:
     )
 def not_available_yet() -> str:
     return "That feature is not available yet. Please try again soon."
+
+def match_not_ready(code: str) -> str:
+    return (
+        "Please finish your registration before searching.\n"
+        "SMS details#levelOfEducation#profession#maritalStatus#religion"
+        f"#ethnicity to {code}."
+    )
+
+
+def match_format_error(code: str) -> str:
+    return (
+        "We could not read your search.\n"
+        f"Please SMS match#age#town to {code}.\n"
+        "E.g., match#23-25#Nairobi"
+    )
+
+
+def match_age_range_invalid(min_age: int, max_age: int) -> str:
+    return (
+        f"Ages must be from {min_age} to {max_age}, "
+        "with the first not higher than the second. E.g., 23-25."
+    )
+
+
+def no_matches(code: str) -> str:
+    return (
+        "We could not find anyone for that search. "
+        f"Try a wider age range or another place: SMS match#age#town to {code}."
+    )
+
+
+def no_search_yet(code: str) -> str:
+    return (
+        "You have not searched yet. "
+        f"SMS match#age#town to {code} to find a MPENZI."
+    )
+
+
+def no_more_matches(code: str) -> str:
+    return (
+        "There are no more matches for this search. "
+        f"SMS match#age#town to {code} to search again."
+    )

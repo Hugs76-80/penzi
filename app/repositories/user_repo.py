@@ -1,10 +1,14 @@
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.user import RegistrationStage, User
 from app.utils.phone import normalize_phone
 
 _STAGES = list(RegistrationStage)
+_SEARCHABLE_STAGES = (
+    RegistrationStage.DETAILS_DONE.value,
+    RegistrationStage.COMPLETE.value,
+)
 
 
 def _require_stored_format(phone: str) -> None:
@@ -71,3 +75,51 @@ def save_description(db: Session, user: User, description: str) -> User:
     _advance_stage(user, RegistrationStage.COMPLETE)
     db.flush()
     return user
+
+
+def _match_conditions(
+    wanted_gender: str, min_age: int, max_age: int, place: str, exclude_id: int
+) -> list:
+    key = place.strip().lower()
+    return [
+        User.gender == wanted_gender,
+        User.age.between(min_age, max_age),
+        User.registration_stage.in_(_SEARCHABLE_STAGES),
+        User.id != exclude_id,
+        or_(func.lower(User.county) == key, func.lower(User.town) == key),
+    ]
+
+
+def count_matches(
+    db: Session,
+    *,
+    wanted_gender: str,
+    min_age: int,
+    max_age: int,
+    place: str,
+    exclude_id: int,
+) -> int:
+    conditions = _match_conditions(wanted_gender, min_age, max_age, place, exclude_id)
+    return db.scalar(select(func.count()).select_from(User).where(*conditions)) or 0
+
+
+def find_matches(
+    db: Session,
+    *,
+    wanted_gender: str,
+    min_age: int,
+    max_age: int,
+    place: str,
+    exclude_id: int,
+    offset: int,
+    limit: int,
+) -> list[User]:
+    conditions = _match_conditions(wanted_gender, min_age, max_age, place, exclude_id)
+    query = (
+        select(User)
+        .where(*conditions)
+        .order_by(User.age, User.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.scalars(query).all())

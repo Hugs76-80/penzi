@@ -44,3 +44,6 @@ def test_unreadable_sender_is_rejected(client):
 def test_missing_text_is_rejected(client):
     response = client.post("/api/sms/incoming", json={"from": "0712345678"})
     assert response.status_code == 422
+    
+def test_overlong_text_is_rejected(client):
+    assert post(client, "0712345678", "x" * 1001).status_code == 422

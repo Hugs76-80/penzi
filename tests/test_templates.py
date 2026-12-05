@@ -336,6 +336,33 @@ def test_description_updated_points_to_matching():
         "Your description has been updated.\n"
         "To search for a MPENZI, SMS match#age#town to 22141."
     )
+
+
 def test_not_available_yet_says_so():
-    assert "not available yet" in t.not_available_yet() 
+    assert "not available yet" in t.not_available_yet()
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        t.match_not_ready,
+        t.match_format_error,
+        t.no_matches,
+        t.no_search_yet,
+        t.no_more_matches,
+    ],
+)
+def test_match_messages_include_the_shortcode(message):
+    assert "22141" in message("22141")
+
+
+def test_match_format_error_gives_the_example():
+    text = t.match_format_error("22141")
+    assert "match#age#town to 22141" in text
+    assert "E.g., match#23-25#Nairobi" in text
+
+
+def test_match_age_range_message_states_the_limits():
+    text = t.match_age_range_invalid(18, 99)
+    assert "18" in text
+    assert "99" in text
     
