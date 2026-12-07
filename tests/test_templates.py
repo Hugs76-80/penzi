@@ -366,3 +366,34 @@ def test_match_age_range_message_states_the_limits():
     assert "18" in text
     assert "99" in text
     
+
+def test_lookup_not_found():
+    assert t.lookup_not_found() == "We could not find that number. Please check it and try again."
+
+
+def test_lookup_own_number():
+    assert t.lookup_own_number() == (
+        "That is your own number. SMS another person's number to get their details."
+    )
+
+
+def test_describe_format_error():
+    assert t.describe_format_error() == (
+        "Please SMS DESCRIBE followed by the number. E.g., DESCRIBE 0722010203"
+    )
+
+
+def test_describe_not_allowed():
+    assert t.describe_not_allowed() == (
+        "Please SMS their number first to get their details, then send DESCRIBE."
+    )
+
+
+def test_no_description():
+    assert t.no_description("Maria") == "Maria has not added a description yet."
+
+
+def test_no_requests():
+    assert t.no_requests("22141") == (
+        "You have no requests waiting. SMS match#age#town to 22141 to find a MPENZI."
+    )

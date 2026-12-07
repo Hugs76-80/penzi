@@ -1,4 +1,3 @@
-import pytest
 
 from app.config import settings
 from app.core import templates
@@ -32,12 +31,6 @@ def test_full_registration_journey(db):
 def test_unknown_text_gets_the_help_message(db):
     replies = dispatch(db, PHONE, "hello there")
     assert [r.text for r in replies] == [templates.unknown_command(settings.shortcode)]
-
-
-@pytest.mark.parametrize("text", ["YES", "0702556677", "DESCRIBE 0702556677"])
-def test_unbuilt_commands_get_the_placeholder(db, text):
-    replies = dispatch(db, PHONE, text)
-    assert [r.text for r in replies] == [templates.not_available_yet()]
 
 
 def test_match_and_next_are_routed_to_their_handlers(db):

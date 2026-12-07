@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core import templates
 from app.core.parser import Command, parse
-from app.handlers import details, match, myself, next_page, start
+from app.handlers import describe, details, lookup, match, myself, next_page, start, yes
 from app.models.message_log import Direction
 from app.repositories import message_log_repo
 from app.schemas.sms import Reply
@@ -18,13 +18,11 @@ HANDLERS: dict[Command, Handler] = {
     Command.MYSELF: myself.handle,
     Command.MATCH: match.handle,
     Command.NEXT: next_page.handle,
+    Command.LOOKUP: lookup.handle,
+    Command.DESCRIBE: describe.handle,
+    Command.YES: yes.handle,
 }
 
-_NOT_BUILT = {
-    Command.LOOKUP,
-    Command.DESCRIBE,
-    Command.YES,
-}
 
 
 def _route(db: Session, phone: str, text: str) -> list[Reply]:
@@ -32,8 +30,6 @@ def _route(db: Session, phone: str, text: str) -> list[Reply]:
     handler = HANDLERS.get(parsed.command)
     if handler is not None:
         return handler(db, phone, parsed.args)
-    if parsed.command in _NOT_BUILT:
-        return [Reply(to=phone, text=templates.not_available_yet())]
     return [Reply(to=phone, text=templates.unknown_command(settings.shortcode))]
 
 

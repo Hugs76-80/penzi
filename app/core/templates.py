@@ -331,3 +331,26 @@ def no_more_matches(code: str) -> str:
         "There are no more matches for this search. "
         f"SMS match#age#town to {code} to search again."
     )
+
+def lookup_not_found() -> str:
+    return "We could not find that number. Please check it and try again."
+
+
+def lookup_own_number() -> str:
+    return "That is your own number. SMS another person's number to get their details."
+
+
+def describe_format_error() -> str:
+    return "Please SMS DESCRIBE followed by the number. E.g., DESCRIBE 0722010203"
+
+
+def describe_not_allowed() -> str:
+    return "Please SMS their number first to get their details, then send DESCRIBE."
+
+
+def no_description(first_name: str) -> str:
+    return f"{first_name} has not added a description yet."
+
+
+def no_requests(code: str) -> str:
+    return f"You have no requests waiting. SMS match#age#town to {code} to find a MPENZI."
