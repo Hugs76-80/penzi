@@ -13,6 +13,7 @@ class Command(StrEnum):
     DESCRIBE = "describe"
     NEXT = "next"
     YES = "yes"
+    PENZI = "penzi"
     LOOKUP = "lookup"
     UNKNOWN = "unknown"
 
@@ -49,6 +50,9 @@ def parse(text: str) -> ParsedCommand:
     found = _DESCRIBE.fullmatch(cleaned)
     if found:
         return ParsedCommand(Command.DESCRIBE, [found.group(1).strip()])
+
+    if lowered == "penzi":
+        return ParsedCommand(Command.PENZI)
 
     if lowered == "next":
         return ParsedCommand(Command.NEXT)

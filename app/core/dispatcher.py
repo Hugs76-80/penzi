@@ -5,7 +5,17 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core import templates
 from app.core.parser import Command, parse
-from app.handlers import describe, details, lookup, match, myself, next_page, start, yes
+from app.handlers import (
+    describe,
+    details,
+    lookup,
+    match,
+    myself,
+    next_page,
+    start,
+    welcome,
+    yes,
+)
 from app.models.message_log import Direction
 from app.repositories import message_log_repo
 from app.schemas.sms import Reply
@@ -21,6 +31,7 @@ HANDLERS: dict[Command, Handler] = {
     Command.LOOKUP: lookup.handle,
     Command.DESCRIBE: describe.handle,
     Command.YES: yes.handle,
+    Command.PENZI: welcome.handle,
 }
 
 

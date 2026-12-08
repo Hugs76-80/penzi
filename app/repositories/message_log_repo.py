@@ -19,3 +19,16 @@ def list_for_phone(db: Session, phone: str, limit: int = 50) -> list[MessageLog]
         .limit(limit)
     ).all()
     return list(reversed(newest_first))
+
+def list_since(
+    db: Session, phone: str, after_id: int, limit: int = 100
+) -> list[MessageLog]:
+    """Messages for this phone newer than after_id, oldest first."""
+    return list(
+        db.scalars(
+            select(MessageLog)
+            .where(MessageLog.phone == phone, MessageLog.id > after_id)
+            .order_by(MessageLog.id.asc())
+            .limit(limit)
+        ).all()
+    )

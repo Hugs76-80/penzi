@@ -1,7 +1,9 @@
 "use strict";
 
-const ENDPOINT = "/api/sms/incoming";
+const SMS_ENDPOINT = "/api/sms/incoming";
+const INBOX_ENDPOINT = "/api/sms/inbox";
 const STORAGE_KEY = "penzi.number";
+const POLL_MS = 5000;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -20,8 +22,11 @@ const els = {
   send: $("send"),
 };
 
-let me = null; // the 9-digit part after 254, 
+let me = null; // the 9-digit part after 254, e.g. "711222333"
 let busy = false;
+let lastId = 0; // newest inbox message already on screen
+let pollTimer = null;
+let queue = Promise.resolve(); // inbox requests run one at a time
 
 /* ---- phone number helpers ---- */
 
@@ -34,7 +39,7 @@ function toLocalPart(raw) {
 const fullNumber = () => "254" + me;
 const prettyNumber = () => `+254 ${me.slice(0, 3)} ${me.slice(3, 6)} ${me.slice(6)}`;
 
-
+/* ---- storage (can throw in private windows, so always guarded) ---- */
 
 function saveNumber(value) {
   try { localStorage.setItem(STORAGE_KEY, value); } catch { /* ignore */ }
@@ -46,31 +51,17 @@ function forgetNumber() {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }
 
-/* ---- screens ---- */
+/* ---- bubbles ---- */
 
-function showChat() {
-  els.signin.hidden = true;
-  els.chat.hidden = false;
-  els.who.textContent = `You are ${prettyNumber()} · SMS 22141`;
-  els.message.focus();
-}
-
-function showSignin() {
-  els.chat.hidden = true;
-  els.signin.hidden = false;
-  els.number.focus();
-}
-
-/* ---- messages ---- */
-
-function addBubble(text, kind) {
+function addBubble(text, kind, when) {
   const bubble = document.createElement("div");
   bubble.className = `bubble bubble--${kind}`;
   bubble.append(document.createTextNode(text)); // text only: never HTML
 
   if (kind !== "note") {
     const time = document.createElement("time");
-    time.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const date = when ? new Date(when) : new Date();
+    time.textContent = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     bubble.append(time);
   }
   els.empty.hidden = true;
@@ -78,9 +69,78 @@ function addBubble(text, kind) {
   els.log.scrollTop = els.log.scrollHeight;
 }
 
+function resetThread() {
+  els.log.querySelectorAll(".bubble").forEach((node) => node.remove());
+  els.empty.hidden = false;
+  lastId = 0;
+}
+
+/* ---- inbox: the single source of truth for what is on screen ---- */
+
+async function loadNewMessages() {
+  if (!me) return;
+  try {
+    const url = `${INBOX_ENDPOINT}?phone=${fullNumber()}&after_id=${lastId}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const m of data.messages) {
+      if (m.id <= lastId) continue;
+      // IN = sent by me to Penzi, OUT = sent to me by Penzi
+      addBubble(m.text, m.direction === "IN" ? "out" : "in", m.created_at);
+      lastId = m.id;
+    }
+  } catch {
+    /* offline: the next check will try again */
+  }
+}
+
+function refresh() {
+  queue = queue.then(loadNewMessages);
+  return queue;
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => {
+    if (document.visibilityState === "visible") refresh();
+  }, POLL_MS);
+}
+
+function stopPolling() {
+  if (pollTimer !== null) clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+/* ---- screens ---- */
+
+function showChat() {
+  els.signin.hidden = true;
+  els.chat.hidden = false;
+  els.who.textContent = `You are ${prettyNumber()} · SMS 22141`;
+  resetThread();
+  refresh();
+  startPolling();
+  els.message.focus();
+}
+
+function showSignin() {
+  stopPolling();
+  els.chat.hidden = true;
+  els.signin.hidden = false;
+  els.number.focus();
+}
+
+/* ---- sending ---- */
+
 function setBusy(value) {
   busy = value;
   els.send.disabled = value;
+}
+
+function failed(text, message) {
+  addBubble(message, "note");
+  if (!els.message.value) els.message.value = text; // let them resend
 }
 
 async function send(raw) {
@@ -88,28 +148,24 @@ async function send(raw) {
   if (!text || busy) return;
 
   setBusy(true);
-  addBubble(text, "out");
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(SMS_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from: fullNumber(), text }),
     });
     if (!res.ok) {
-      addBubble(
+      failed(
+        text,
         res.status === 422
           ? "That message could not be sent. Check your number and try again."
-          : "Penzi had a problem. Please send it again.",
-        "note"
+          : "Penzi had a problem. Please send it again."
       );
       return;
     }
-    const data = await res.json();
-    for (const reply of data.replies) {
-      if (reply.to === fullNumber()) addBubble(reply.text, "in");
-    }
+    await refresh(); // the inbox now holds your message and Penzi's reply
   } catch {
-    addBubble("Can't reach Penzi. Check your connection and send again.", "note");
+    failed(text, "Can't reach Penzi. Check your connection and send again.");
   } finally {
     setBusy(false);
     els.message.focus();
@@ -154,10 +210,13 @@ els.chips.addEventListener("click", (event) => {
 els.change.addEventListener("click", () => {
   forgetNumber();
   me = null;
-  els.log.querySelectorAll(".bubble").forEach((node) => node.remove());
-  els.empty.hidden = false;
+  resetThread();
   els.number.value = "";
   showSignin();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && me) refresh();
 });
 
 /* ---- start ---- */
