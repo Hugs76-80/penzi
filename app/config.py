@@ -11,6 +11,13 @@ class Settings(BaseSettings):
     shortcode: str = "22141"
     sms_gateway: str = "fake"
     onfon_api_key: str = ""
+    email_backend: str = "fake"
+    secret_key: str = "dev-insecure-change-me"
+    otp_ttl_minutes: int = 5
+    otp_max_attempts: int = 5
+    otp_resend_seconds: int = 60
+    otp_max_per_hour: int = 5
+    session_days: int = 30
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
