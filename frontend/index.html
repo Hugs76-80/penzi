@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#BB435C">
+  <title>Penzi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="app">
+    <div class="kanga" aria-hidden="true"></div>
+
+    <section id="signin" class="signin">
+      <div class="hero">
+        <h1 class="wordmark">Penzi</h1>
+        <p class="lead">Chat with Penzi the same way you would by SMS. Send a keyword, get a reply.</p>
+      </div>
+
+      <div class="signin-body">
+        <form id="signin-form" novalidate>
+          <label for="number">Your phone number</label>
+          <div class="number-field">
+            <span class="prefix" aria-hidden="true">+254</span>
+            <input id="number" name="number" type="tel" inputmode="numeric"
+                   autocomplete="tel-national" placeholder="711 222 333"
+                   aria-describedby="number-hint number-error" required>
+          </div>
+          <p id="number-hint" class="hint">Example: 711 222 333, or 0711 222 333.</p>
+          <p id="number-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary">Open chat</button>
+        </form>
+
+        <p class="notice">Test mode: numbers are not verified yet. Use only a number you own.</p>
+        <p class="proverb">Mapenzi ni kikohozi, hayawezi kufichika.<span>Love is like a cough, it cannot be hidden.</span></p>
+      </div>
+    </section>
+
+    <section id="chat" class="chat" hidden>
+      <header class="chat-head">
+        <div>
+          <h1 class="chat-title">Penzi</h1>
+          <p id="who" class="chat-sub"></p>
+        </div>
+        <button id="change" type="button" class="link">Change number</button>
+      </header>
+
+      <div id="log" class="log" role="log" aria-live="polite" aria-label="Messages">
+        <p id="empty" class="empty">
+          Mapenzi ni kikohozi, hayawezi kufichika.
+          <span>Tap PENZI below to begin.</span>
+        </p>
+      </div>
+
+      <div id="chips" class="chips" role="group" aria-label="Quick messages">
+        <button type="button" data-text="PENZI" data-send="now">PENZI</button>
+        <button type="button" data-text="start#">start#</button>
+        <button type="button" data-text="details#">details#</button>
+        <button type="button" data-text="MYSELF" data-send="now">MYSELF</button>
+        <button type="button" data-text="match#">match#</button>
+        <button type="button" data-text="NEXT" data-send="now">NEXT</button>
+        <button type="button" data-text="YES" data-send="now">YES</button>
+      </div>
+
+      <form id="composer" class="composer" autocomplete="off">
+        <label for="message" class="sr-only">Message</label>
+        <input id="message" type="text" maxlength="1000" placeholder="Type a message">
+        <button id="send" type="submit" class="primary">Send</button>
+      </form>
+    </section>
+  </main>
+  <script src="/js/app.js" defer></script>
+</body>
+</html>
