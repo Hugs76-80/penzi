@@ -220,7 +220,7 @@ label { display: block; font-weight: 700; margin-bottom: 8px; }
   flex: none;
   display: flex; gap: 8px;
   padding: 10px 16px;
-  overflow-x: auto;
+  flex-wrap: wrap;
   border-top: 1px solid var(--line);
   background: var(--white);
 }
@@ -257,3 +257,4 @@ label { display: block; font-weight: 700; margin-bottom: 8px; }
   .bubble { animation: pop 140ms ease-out; }
   @keyframes pop { from { transform: translateY(4px); opacity: 0; } }
 }
+

@@ -20,7 +20,7 @@ const els = {
   send: $("send"),
 };
 
-let me = null; // the 9-digit part after 254, e.g. "711222333"
+let me = null; // the 9-digit part after 254, 
 let busy = false;
 
 /* ---- phone number helpers ---- */
@@ -34,7 +34,7 @@ function toLocalPart(raw) {
 const fullNumber = () => "254" + me;
 const prettyNumber = () => `+254 ${me.slice(0, 3)} ${me.slice(3, 6)} ${me.slice(6)}`;
 
-/* ---- storage (can throw in private windows, so always guarded) ---- */
+
 
 function saveNumber(value) {
   try { localStorage.setItem(STORAGE_KEY, value); } catch { /* ignore */ }
