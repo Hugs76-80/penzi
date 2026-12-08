@@ -228,3 +228,13 @@ if (stored) {
 } else {
   showSignin();
 }
+
+/* ---- installable app: the service worker keeps the screens available ---- */
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* the site works fine without it */
+    });
+  });
+}
