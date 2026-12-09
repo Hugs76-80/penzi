@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     otp_resend_seconds: int = 60
     otp_max_per_hour: int = 5
     session_days: int = 30
+    cookie_secure: bool = False
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

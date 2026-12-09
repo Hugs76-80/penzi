@@ -354,3 +354,22 @@ def no_description(first_name: str) -> str:
 
 def no_requests(code: str) -> str:
     return f"You have no requests waiting. SMS match#age#town to {code} to find a MPENZI."
+
+
+def otp_sms(code: str, minutes: int) -> str:
+    return (
+        f"Penzi: your code is {code}. It expires in {minutes} minutes. "
+        "Never share it with anyone."
+    )
+
+
+def welcome_email_subject() -> str:
+    return "Welcome to Penzi"
+
+
+def welcome_email_body(phone: str) -> str:
+    return (
+        "Karibu Penzi!\n\n"
+        f"Your account for {phone} is ready. Open the app and send start# to begin.\n\n"
+        "Looking for your favourite hello and hardest goodbye."
+    )
