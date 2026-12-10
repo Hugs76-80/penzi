@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     otp_max_per_hour: int = 5
     session_days: int = 30
     cookie_secure: bool = False
+    gateway_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

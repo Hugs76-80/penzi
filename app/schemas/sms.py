@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class IncomingSMS(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    sender: str = Field(alias="from", min_length=1)
+    sender: str | None = Field(default=None, alias="from", min_length=1)
     text: str = Field(max_length=1000)
 
 

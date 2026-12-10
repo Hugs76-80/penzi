@@ -1,28 +1,25 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.api.auth_deps import current_account
 from app.database import get_db
+from app.models.account import Account
 from app.repositories import message_log_repo
 from app.schemas.inbox import InboxMessage, InboxResult
-from app.utils.phone import normalize_phone
 
 router = APIRouter(prefix="/api/sms", tags=["sms"])
 
 INBOX_LIMIT = 100
 
 
-# TEST MODE ONLY: anyone who knows a phone number can read its messages.
-# Before real users, replace the `phone` parameter with a verified session
-# (OTP login) so people can only read their own conversation.
 @router.get("/inbox", response_model=InboxResult)
 def inbox(
-    phone: str,
     after_id: int = Query(0, ge=0),
+    account: Account = Depends(current_account),
     db: Session = Depends(get_db),
 ):
-    number = normalize_phone(phone)
-    if number is None:
-        raise HTTPException(status_code=422, detail="Invalid phone number")
+    """The signed-in person's own conversation, and nobody else's."""
+    number = account.phone
 
     if after_id == 0:
         # First load: the latest messages, oldest first.

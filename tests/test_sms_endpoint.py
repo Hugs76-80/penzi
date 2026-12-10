@@ -4,13 +4,13 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.main import app
 from app.repositories import message_log_repo
-from tests.helpers import ME, add_searcher, add_women
+from tests.helpers import GATEWAY_HEADERS, ME, add_searcher, add_women
 
 
 @pytest.fixture
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
-    yield TestClient(app)
+    yield TestClient(app, headers=GATEWAY_HEADERS)
     app.dependency_overrides.clear()
 
 

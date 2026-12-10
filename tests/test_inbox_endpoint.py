@@ -7,13 +7,13 @@ from app.database import get_db
 from app.handlers._contact_replies import first_name
 from app.main import app
 from app.models.user import RegistrationStage
-from tests.helpers import ME, add_user
+from tests.helpers import GATEWAY_HEADERS, ME, add_user, web_client
 
 
 @pytest.fixture
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
-    yield TestClient(app)
+    yield TestClient(app, headers=GATEWAY_HEADERS)
     app.dependency_overrides.clear()
 
 
@@ -22,7 +22,9 @@ def post(client, sender, text):
 
 
 def inbox(client, phone, after_id=0):
-    return client.get("/api/sms/inbox", params={"phone": phone, "after_id": after_id})
+    # Each phone gets its own signed-in browser, like a real person.
+    db = app.dependency_overrides[get_db]()
+    return web_client(db, phone).get("/api/sms/inbox", params={"after_id": after_id})
 
 
 def person(db, gender):
@@ -36,8 +38,6 @@ def local(user):
     return "0" + user.phone[3:]
 
 
-def test_an_invalid_phone_is_rejected(client):
-    assert inbox(client, "abc").status_code == 422
 
 
 def test_a_negative_after_id_is_rejected(client):
