@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     session_days: int = 30
     cookie_secure: bool = False
     gateway_secret: str = ""
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
+    google_client_id: str = ""
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

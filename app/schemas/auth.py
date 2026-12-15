@@ -8,6 +8,7 @@ class SignupRequest(BaseModel):
 
 class SignupVerify(SignupRequest):
     code: str = Field(max_length=12)
+    google_credential: str | None = Field(default=None, max_length=4096)
 
 
 class SigninRequest(BaseModel):
@@ -20,8 +21,21 @@ class SigninVerify(SigninRequest):
 
 class CodeSent(BaseModel):
     ok: bool = True
-    resend_in: int  
+    resend_in: int
+
 
 class AccountOut(BaseModel):
     phone: str
     email: str
+
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(max_length=4096)
+
+
+class GoogleEmail(BaseModel):
+    email: str
+
+
+class AuthConfig(BaseModel):
+    google_client_id: str

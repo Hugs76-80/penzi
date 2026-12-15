@@ -1,5 +1,4 @@
-"""Rules for web sign up and sign in. No web, no sending: the endpoint
-sends the SMS and sets the cookie."""
+
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.account import Account
 from app.repositories import account_repo
 from app.services import otp, sessions
+from app.services.google_auth import GoogleIdentity
 from app.services.otp import OtpError, Purpose
 
 _PHONE_RE = re.compile(r"254[17][0-9]{8}")
@@ -19,11 +19,11 @@ _EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 class AuthError(StrEnum):
     BAD_PHONE = "BAD_PHONE"
     BAD_EMAIL = "BAD_EMAIL"
-    ACCOUNT_EXISTS = "ACCOUNT_EXISTS"  # signing up with a number already in use
-    NO_ACCOUNT = "NO_ACCOUNT"  # signing in with a number that never signed up
+    ACCOUNT_EXISTS = "ACCOUNT_EXISTS"  
+    NO_ACCOUNT = "NO_ACCOUNT"  
     EMAIL_TAKEN = "EMAIL_TAKEN"
 
-
+    BAD_GOOGLE = "BAD_GOOGLE" 
 @dataclass(frozen=True)
 class CodeOutcome:
     error: AuthError | OtpError | None = None
@@ -94,28 +94,37 @@ def _issue(db: Session, phone: str, purpose: Purpose, now: datetime | None) -> C
 
 
 def verify_signup(
-    db: Session, raw_phone: str, code: str, raw_email: str, now: datetime | None = None
+    db: Session,
+    raw_phone: str,
+    code: str,
+    raw_email: str,
+    now: datetime | None = None,
+    google: GoogleIdentity | None = None,
 ) -> SignedIn:
     phone = normalize_phone(raw_phone)
     if phone is None:
         return SignedIn(error=AuthError.BAD_PHONE)
-    email = normalize_email(raw_email)
+    
+    email = normalize_email(google.email if google else raw_email)
     if email is None:
         return SignedIn(error=AuthError.BAD_EMAIL)
-    # Every check that does not need the code comes BEFORE the code is used up,
-    # so a typo in the email never costs the user their code.
+   
     if account_repo.get_by_phone(db, phone) is not None:
         return SignedIn(error=AuthError.ACCOUNT_EXISTS)
     if account_repo.get_by_email(db, email) is not None:
         return SignedIn(error=AuthError.EMAIL_TAKEN)
+    if google is not None and account_repo.get_by_google_sub(db, google.sub) is not None:
+        return SignedIn(error=AuthError.ACCOUNT_EXISTS)
 
     error = otp.check(db, phone, Purpose.SIGNUP, code, now)
     if error is not None:
         return SignedIn(error=error)
 
     account = account_repo.create(db, phone, email)
+    if google is not None:
+        account.google_sub = google.sub
+        account.email_verified = True
     return SignedIn(account=account, token=sessions.start(db, account, now))
-
 
 def verify_signin(
     db: Session, raw_phone: str, code: str, now: datetime | None = None
@@ -130,4 +139,13 @@ def verify_signin(
     error = otp.check(db, phone, Purpose.SIGNIN, code, now)
     if error is not None:
         return SignedIn(error=error)
+    return SignedIn(account=account, token=sessions.start(db, account, now))
+
+
+def signin_with_google(
+    db: Session, google: GoogleIdentity, now: datetime | None = None
+) -> SignedIn:
+    account = account_repo.get_by_google_sub(db, google.sub)
+    if account is None:
+        return SignedIn(error=AuthError.NO_ACCOUNT)
     return SignedIn(account=account, token=sessions.start(db, account, now))

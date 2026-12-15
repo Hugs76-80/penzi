@@ -30,3 +30,4 @@ def create(db: Session, phone: str, email: str, google_sub: str | None = None) -
 def link_google(db: Session, account: Account, google_sub: str) -> None:
     account.google_sub = google_sub
     db.flush()
+

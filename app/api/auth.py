@@ -11,14 +11,17 @@ from app.database import get_db
 from app.models.account import Account
 from app.schemas.auth import (
     AccountOut,
+    AuthConfig,
     CodeSent,
+    GoogleCredential,
+    GoogleEmail,
     SigninRequest,
     SigninVerify,
     SignupRequest,
     SignupVerify,
 )
 from app.services import auth as auth_service
-from app.services import notify, sessions
+from app.services import google_auth, notify, sessions
 from app.services.auth import AuthError, CodeOutcome, SignedIn
 from app.services.otp import OtpError
 
@@ -37,6 +40,7 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "EXPIRED": (400, "That code has expired. Ask for a new one."),
     "TOO_MANY_ATTEMPTS": (429, "Too many wrong tries. Ask for a new code."),
     "WRONG_CODE": (400, "That code is wrong. Check the SMS and try again."),
+    "BAD_GOOGLE": (400, "Google sign-in could not be checked. Tap the Google button again."),
 }
 
 
@@ -87,7 +91,14 @@ def signup_request_code(body: SignupRequest, db: Session = Depends(get_db)) -> C
 def signup_verify(
     body: SignupVerify, response: Response, db: Session = Depends(get_db)
 ) -> AccountOut:
-    outcome = auth_service.verify_signup(db, body.phone, body.code, body.email)
+    google = None
+    if body.google_credential:
+        google = google_auth.verify(body.google_credential)
+        if google is None:
+            raise _fail(AuthError.BAD_GOOGLE)
+    outcome = auth_service.verify_signup(
+        db, body.phone, body.code, body.email, google=google
+    )
     result = _signed_in_response(db, outcome, response)
     notify.send_email(
         result.email,
@@ -109,6 +120,29 @@ def signin_verify(
     outcome = auth_service.verify_signin(db, body.phone, body.code)
     return _signed_in_response(db, outcome, response)
 
+@router.get("/config", response_model=AuthConfig)
+def auth_config() -> AuthConfig:
+    # The Client ID is public by design; the page needs it to draw the button.
+    return AuthConfig(google_client_id=settings.google_client_id)
+
+
+@router.post("/google/email", response_model=GoogleEmail)
+def google_email(body: GoogleCredential) -> GoogleEmail:
+    identity = google_auth.verify(body.credential)
+    if identity is None:
+        raise _fail(AuthError.BAD_GOOGLE)
+    return GoogleEmail(email=identity.email)
+
+
+@router.post("/google/signin", response_model=AccountOut)
+def google_signin(
+    body: GoogleCredential, response: Response, db: Session = Depends(get_db)
+) -> AccountOut:
+    identity = google_auth.verify(body.credential)
+    if identity is None:
+        raise _fail(AuthError.BAD_GOOGLE)
+    outcome = auth_service.signin_with_google(db, identity)
+    return _signed_in_response(db, outcome, response)
 
 @router.get("/me", response_model=AccountOut)
 def me(account: Account = Depends(current_account)) -> AccountOut:

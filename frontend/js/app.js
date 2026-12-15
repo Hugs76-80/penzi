@@ -1,19 +1,49 @@
 "use strict";
 
-const SMS_ENDPOINT = "/api/sms/incoming";
-const INBOX_ENDPOINT = "/api/sms/inbox";
-const STORAGE_KEY = "penzi.number";
+const API = {
+  sms: "/api/sms/incoming",
+  inbox: "/api/sms/inbox",
+  me: "/api/auth/me",
+  logout: "/api/auth/logout",
+  signupCode: "/api/auth/signup/request-code",
+  signupVerify: "/api/auth/signup/verify",
+  signinCode: "/api/auth/signin/request-code",
+  signinVerify: "/api/auth/signin/verify",
+  config: "/api/auth/config",
+  googleEmail: "/api/auth/google/email",
+  googleSignin: "/api/auth/google/signin",
+};
 const POLL_MS = 5000;
+const EMAIL_SHAPE = /^\S+@\S+\.\S+$/;
+const OFFLINE = "Can't reach Penzi. Check your connection and try again.";
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  signin: $("signin"),
-  signinForm: $("signin-form"),
+  auth: $("auth"),
+  title: $("auth-title"),
+  detailsForm: $("details-form"),
   number: $("number"),
   numberError: $("number-error"),
+  emailField: $("email-field"),
+  email: $("email"),
+  emailError: $("email-error"),
+  detailsError: $("details-error"),
+  sendCode: $("send-code"),
+  codeForm: $("code-form"),
+  code: $("code"),
+  codeStatus: $("code-status"),
+  codeError: $("code-error"),
+  verify: $("verify"),
+  resend: $("resend"),
+  changeNumber: $("change-number"),
+  switchText: $("switch-text"),
+  switchMode: $("switch-mode"),
+  googleBlock: $("google-block"),
+  googleButton: $("google-button"),
+  emailVerified: $("email-verified"),
   chat: $("chat"),
   who: $("who"),
-  change: $("change"),
+  logout: $("logout"),
   log: $("log"),
   empty: $("empty"),
   chips: $("chips"),
@@ -22,7 +52,11 @@ const els = {
   send: $("send"),
 };
 
-let me = null; // the 9-digit part after 254, e.g. "711222333"
+let account = null; // { phone, email } once signed in; the session cookie is the real proof
+let mode = "signin"; // "signin" or "signup"
+let pending = null; // { phone, email } while a code is on its way
+let googleCredential = null; // the Google token, kept only while signing up with Google
+let resendTimer = null;
 let busy = false;
 let lastId = 0; // newest inbox message already on screen
 let pollTimer = null;
@@ -36,19 +70,64 @@ function toLocalPart(raw) {
   else if (digits.startsWith("0")) digits = digits.slice(1);
   return /^[17]\d{8}$/.test(digits) ? digits : null;
 }
-const fullNumber = () => "254" + me;
-const prettyNumber = () => `+254 ${me.slice(0, 3)} ${me.slice(3, 6)} ${me.slice(6)}`;
-
-/* ---- storage (can throw in private windows, so always guarded) ---- */
-
-function saveNumber(value) {
-  try { localStorage.setItem(STORAGE_KEY, value); } catch { /* ignore */ }
+function prettyNumber(phone) {
+  const local = toLocalPart(phone);
+  if (!local) return String(phone);
+  return `+254 ${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
 }
-function loadNumber() {
-  try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+
+/* ---- talking to the server ---- */
+
+async function api(path, { method = "GET", body } = {}) {
+  const options = { method, credentials: "same-origin", cache: "no-store", headers: {} };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, options);
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* no JSON body */
+  }
+  return { ok: res.ok, status: res.status, data };
 }
-function forgetNumber() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+
+// The server sends { detail: { error, message, retry_after? } } for auth errors.
+function errorInfo(result) {
+  const detail = result.data && result.data.detail;
+  if (detail && typeof detail === "object" && detail.message) {
+    return { code: detail.error, message: detail.message, retryAfter: detail.retry_after || 0 };
+  }
+  if (result.status === 422) {
+    return { code: "INVALID", message: "Check what you typed and try again.", retryAfter: 0 };
+  }
+  return { code: "UNKNOWN", message: "Penzi had a problem. Please try again.", retryAfter: 0 };
+}
+
+/* ---- error display ---- */
+
+function showError(el, text) {
+  el.textContent = text;
+  el.hidden = false;
+}
+function clearErrors() {
+  for (const el of [els.numberError, els.emailError, els.detailsError, els.codeError]) {
+    el.textContent = "";
+    el.hidden = true;
+  }
+}
+function showDetailsError(info) {
+  if (["BAD_PHONE", "ACCOUNT_EXISTS", "NO_ACCOUNT"].includes(info.code)) {
+    showError(els.numberError, info.message);
+    els.number.focus();
+  } else if (["BAD_EMAIL", "EMAIL_TAKEN"].includes(info.code)) {
+    showError(els.emailError, info.message);
+    els.email.focus();
+  } else {
+    showError(els.detailsError, info.message);
+  }
 }
 
 /* ---- bubbles ---- */
@@ -78,10 +157,16 @@ function resetThread() {
 /* ---- inbox: the single source of truth for what is on screen ---- */
 
 async function loadNewMessages() {
-  if (!me) return;
+  if (!account) return;
   try {
-    const url = `${INBOX_ENDPOINT}?phone=${fullNumber()}&after_id=${lastId}`;
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(`${API.inbox}?after_id=${lastId}`, {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (res.status === 401) {
+      sessionEnded();
+      return;
+    }
     if (!res.ok) return;
     const data = await res.json();
     for (const m of data.messages) {
@@ -112,24 +197,304 @@ function stopPolling() {
   pollTimer = null;
 }
 
+
+
+function stopCountdown() {
+  if (resendTimer !== null) clearInterval(resendTimer);
+  resendTimer = null;
+}
+
+function startCountdown(seconds) {
+  stopCountdown();
+  let left = Math.max(0, Number(seconds) || 0);
+  const paint = () => {
+    els.resend.disabled = left > 0;
+    els.resend.textContent = left > 0 ? `Resend code (${left}s)` : "Resend code";
+  };
+  paint();
+  if (left === 0) return;
+  resendTimer = setInterval(() => {
+    left -= 1;
+    paint();
+    if (left <= 0) stopCountdown();
+  }, 1000);
+}
+
 /* ---- screens ---- */
 
+function showStep(step) {
+  els.detailsForm.hidden = step !== "details";
+  els.codeForm.hidden = step !== "code";
+  if (step === "details") stopCountdown();
+}
+function setMode(next) {
+  mode = next;
+  const signup = mode === "signup";
+  els.title.textContent = signup ? "Create your account" : "Welcome back";
+  els.emailField.hidden = !signup;
+  els.switchText.textContent = signup ? "Already have an account?" : "New to Penzi?";
+  els.switchMode.textContent = signup ? "Sign in" : "Sign up";
+  pending = null;
+  clearGoogle();
+  clearErrors();
+  showStep("details");
+}
+
+function showAuth(note) {
+  stopPolling();
+  stopCountdown();
+  resetThread();
+  els.chat.hidden = true;
+  els.auth.hidden = false;
+  els.number.value = "";
+  els.email.value = "";
+  els.code.value = "";
+  setMode("signin");
+  if (note) showError(els.detailsError, note);
+  els.number.focus();
+}
+
 function showChat() {
-  els.signin.hidden = true;
+  els.auth.hidden = true;
   els.chat.hidden = false;
-  els.who.textContent = `You are ${prettyNumber()} · SMS 22141`;
+  els.who.textContent = `You are ${prettyNumber(account.phone)} · SMS 22141`;
   resetThread();
   refresh();
   startPolling();
   els.message.focus();
 }
 
-function showSignin() {
-  stopPolling();
-  els.chat.hidden = true;
-  els.signin.hidden = false;
-  els.number.focus();
+function sessionEnded() {
+  account = null;
+  showAuth("Your session ended. Please sign in again.");
 }
+
+/* ---- Continue with Google ---- */
+
+let googleStarted = false;
+
+function clearGoogle() {
+  googleCredential = null;
+  els.email.readOnly = false;
+  els.emailVerified.hidden = true;
+}
+
+async function onGoogleCredential(response) {
+  clearErrors();
+  try {
+    if (mode === "signin") {
+      const result = await api(API.googleSignin, {
+        method: "POST",
+        body: { credential: response.credential },
+      });
+      if (!result.ok) {
+        const info = errorInfo(result);
+        showError(
+          els.detailsError,
+          info.code === "NO_ACCOUNT"
+            ? "No Google account found. Sign in with your number, or sign up with Google."
+            : info.message
+        );
+        return;
+      }
+      account = result.data;
+      showChat();
+      return;
+    }
+    // sign up: Google only supplies the confirmed email; the phone still needs its SMS code
+    const result = await api(API.googleEmail, {
+      method: "POST",
+      body: { credential: response.credential },
+    });
+    if (!result.ok) {
+      showError(els.detailsError, errorInfo(result).message);
+      return;
+    }
+    googleCredential = response.credential;
+    els.email.value = result.data.email;
+    els.email.readOnly = true;
+    els.emailVerified.hidden = false;
+    els.number.focus();
+  } catch {
+    showError(els.detailsError, OFFLINE);
+  }
+}
+
+async function initGoogle() {
+  if (googleStarted || !window.google || !window.google.accounts) return;
+  googleStarted = true;
+  let clientId = "";
+  try {
+    const result = await api(API.config);
+    clientId = (result.ok && result.data && result.data.google_client_id) || "";
+  } catch {
+    
+  }
+  if (!clientId) return;
+  window.google.accounts.id.initialize({ client_id: clientId, callback: onGoogleCredential });
+google.accounts.id.renderButton(els.googleButton, {
+  type: "standard",
+  theme: "outline",
+  size: "large",
+  text: "continue_with",
+  shape: "rectangular",
+  width: Math.min(400, els.googleButton.parentElement.clientWidth || 320),
+});
+  els.googleBlock.hidden = false;
+}
+window.onGoogleLibraryLoad = initGoogle; // Google calls this when its script has loaded
+initGoogle(); // in case it loaded before this file ran
+
+
+
+/* ---- sign up and sign in ---- */
+
+function requestCode() {
+  const signup = mode === "signup";
+  return api(signup ? API.signupCode : API.signinCode, {
+    method: "POST",
+    body: signup ? { phone: pending.phone, email: pending.email } : { phone: pending.phone },
+  });
+}
+
+function openCodeStep(resendIn, status) {
+  els.codeStatus.textContent = status || `Code sent to ${prettyNumber(pending.phone)}.`;
+  els.code.value = "";
+  showStep("code");
+  startCountdown(resendIn);
+  els.code.focus();
+}
+
+els.detailsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearErrors();
+
+  const local = toLocalPart(els.number.value);
+  if (!local) {
+    showError(els.numberError, "Enter a Kenyan number with 9 digits after +254, like 711 222 333.");
+    els.number.focus();
+    return;
+  }
+  const email = els.email.value.trim();
+  if (mode === "signup" && !EMAIL_SHAPE.test(email)) {
+    showError(els.emailError, "Enter a valid email address.");
+    els.email.focus();
+    return;
+  }
+
+  pending = { phone: "254" + local, email };
+  els.sendCode.disabled = true;
+  try {
+    const result = await requestCode();
+    if (!result.ok) {
+      showDetailsError(errorInfo(result));
+      return;
+    }
+    openCodeStep(result.data.resend_in);
+  } catch {
+    showError(els.detailsError, OFFLINE);
+  } finally {
+    els.sendCode.disabled = false;
+  }
+});
+
+els.codeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!pending) {
+    showStep("details");
+    return;
+  }
+  clearErrors();
+
+  const code = els.code.value.replace(/\s/g, "");
+  if (!code) {
+    showError(els.codeError, "Enter the code from the SMS.");
+    els.code.focus();
+    return;
+  }
+
+  const signup = mode === "signup";
+  els.verify.disabled = true;
+  try {
+    const result = await api(signup ? API.signupVerify : API.signinVerify, {
+      method: "POST",
+      body: signup
+        ? {
+          phone: pending.phone,
+          email: pending.email,
+          code,
+          google_credential: googleCredential,
+        }
+        : { phone: pending.phone, code },
+    });
+    if (!result.ok) {
+      const info = errorInfo(result);
+      showError(els.codeError, info.message);
+      if (["EXPIRED", "NO_CODE", "TOO_MANY_ATTEMPTS"].includes(info.code)) els.code.value = "";
+      els.code.focus();
+      return;
+    }
+    account = result.data;
+    pending = null;
+    stopCountdown();
+    els.code.value = "";
+    showChat();
+  } catch {
+    showError(els.codeError, OFFLINE);
+  } finally {
+    els.verify.disabled = false;
+  }
+});
+
+els.resend.addEventListener("click", async () => {
+  if (!pending) return;
+  clearErrors();
+  els.resend.disabled = true;
+  try {
+    const result = await requestCode();
+     if (!result.ok) {
+    const info = errorInfo(result);
+    if (info.code === "BAD_GOOGLE") {
+      // Google tokens expire after about an hour; start the Google step again.
+      clearGoogle();
+      showStep("details");
+      showError(els.detailsError, info.message);
+      return;
+    }
+    showError(els.codeError, info.message);
+      if (info.retryAfter) startCountdown(info.retryAfter);
+      else els.resend.disabled = false;
+      return;
+    }
+    els.codeStatus.textContent = "New code sent.";
+    startCountdown(result.data.resend_in);
+  } catch {
+    showError(els.codeError, OFFLINE);
+    els.resend.disabled = false;
+  }
+});
+
+els.changeNumber.addEventListener("click", () => {
+  clearErrors();
+  pending = null;
+  showStep("details");
+  els.number.focus();
+});
+
+els.switchMode.addEventListener("click", () => {
+  setMode(mode === "signin" ? "signup" : "signin");
+  els.number.focus();
+});
+
+els.logout.addEventListener("click", async () => {
+  try {
+    await api(API.logout, { method: "POST" });
+  } catch {
+    /* the cookie is cleared by the server when it can be reached */
+  }
+  account = null;
+  showAuth();
+});
 
 /* ---- sending ---- */
 
@@ -145,49 +510,39 @@ function failed(text, message) {
 
 async function send(raw) {
   const text = raw.trim();
-  if (!text || busy) return;
+  if (!text || busy || !account) return;
 
   setBusy(true);
   try {
-    const res = await fetch(SMS_ENDPOINT, {
+    const res = await fetch(API.sms, {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from: fullNumber(), text }),
+      body: JSON.stringify({ text }),
     });
+    if (res.status === 401) {
+      sessionEnded();
+      return;
+    }
     if (!res.ok) {
       failed(
         text,
         res.status === 422
-          ? "That message could not be sent. Check your number and try again."
+          ? "That message could not be sent. Check it and try again."
           : "Penzi had a problem. Please send it again."
       );
       return;
     }
     await refresh(); // the inbox now holds your message and Penzi's reply
   } catch {
-    failed(text, "Can't reach Penzi. Check your connection and send again.");
+    failed(text, OFFLINE);
   } finally {
     setBusy(false);
     els.message.focus();
   }
 }
 
-/* ---- events ---- */
-
-els.signinForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const local = toLocalPart(els.number.value);
-  if (!local) {
-    els.numberError.textContent = "Enter a Kenyan number with 9 digits after +254, like 711 222 333.";
-    els.numberError.hidden = false;
-    els.number.focus();
-    return;
-  }
-  els.numberError.hidden = true;
-  me = local;
-  saveNumber(local);
-  showChat();
-});
+/* ---- chat events ---- */
 
 els.composer.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -207,34 +562,32 @@ els.chips.addEventListener("click", (event) => {
   }
 });
 
-els.change.addEventListener("click", () => {
-  forgetNumber();
-  me = null;
-  resetThread();
-  els.number.value = "";
-  showSignin();
-});
-
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && me) refresh();
+  if (document.visibilityState === "visible" && account) refresh();
 });
 
-/* ---- start ---- */
 
-const stored = toLocalPart(loadNumber() || "");
-if (stored) {
-  me = stored;
-  showChat();
-} else {
-  showSignin();
+async function start() {
+  try {
+    const result = await api(API.me);
+    if (result.ok && result.data && result.data.phone) {
+      account = result.data;
+      showChat();
+      return;
+    }
+  } catch {
+  
+  }
+  showAuth();
 }
+start();
 
-/* ---- installable app: the service worker keeps the screens available ---- */
+
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* the site works fine without it */
+     
     });
   });
 }

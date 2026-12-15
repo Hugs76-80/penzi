@@ -37,3 +37,9 @@ def db(engine):
         session.close()
         outer.rollback()
         connection.close()
+
+@pytest.fixture(autouse=True)
+def _fake_senders(monkeypatch):
+    """Tests must never send real email or SMS, whatever .env says."""
+    monkeypatch.setattr(settings, "email_backend", "fake")
+    monkeypatch.setattr(settings, "sms_gateway", "fake") 

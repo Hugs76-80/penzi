@@ -1,9 +1,12 @@
-"""Sending SMS and email. Only the 'fake' backend exists for now: messages
-are printed in the terminal and kept in `outbox` so tests can read them.
-Onfon (SMS) and a real email service replace this later."""
+
+import logging
+import smtplib
 from dataclasses import dataclass
+from email.message import EmailMessage
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 OUTBOX_LIMIT = 100
 
@@ -19,7 +22,28 @@ class Message:
 outbox: list[Message] = []
 
 
+def _send_smtp(message: Message) -> None:
+    mail = EmailMessage()
+    mail["From"] = settings.mail_from or settings.smtp_user
+    mail["To"] = message.to
+    mail["Subject"] = message.subject
+    mail.set_content(message.text)
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+        server.starttls()
+        server.login(settings.smtp_user, settings.smtp_password)
+        server.send_message(mail)
+
+
 def _deliver(message: Message, backend: str) -> None:
+    if backend == "smtp" and message.kind == "email":
+        
+        try:
+            _send_smtp(message)
+        except (OSError, smtplib.SMTPException):
+            log.exception("Could not send email to %s", message.to)
+        else:
+            print(f"\n--- email sent to {message.to} ---", flush=True)
+        return
     if backend != "fake":
         raise NotImplementedError(f"No {message.kind} backend called {backend!r} yet")
     outbox.append(message)

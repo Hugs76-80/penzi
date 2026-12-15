@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "penzi-shell-v1";
+const CACHE = "penzi-shell-v4";
 const SHELL = ["/", "/css/style.css", "/js/app.js", "/manifest.json", "/assets/icon-192.png"];
 
 // Only the app's own screens and files are cached. Messages (/api) never are.
