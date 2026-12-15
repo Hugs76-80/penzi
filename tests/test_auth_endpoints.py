@@ -145,7 +145,7 @@ def test_signup_verify_creates_the_account_and_signs_in(client):
     assert r.json() == {"phone": PHONE, "email": EMAIL}
     me = client.get(ME)
     assert me.status_code == 200
-    assert me.json() == {"phone": PHONE, "email": EMAIL}
+    assert me.json() == {"phone": PHONE, "email": EMAIL, "google_linked": False}
 
 
 def test_the_session_cookie_is_http_only(client):

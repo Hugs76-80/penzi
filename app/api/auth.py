@@ -15,6 +15,7 @@ from app.schemas.auth import (
     CodeSent,
     GoogleCredential,
     GoogleEmail,
+    MeOut,
     SigninRequest,
     SigninVerify,
     SignupRequest,
@@ -41,6 +42,20 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "TOO_MANY_ATTEMPTS": (429, "Too many wrong tries. Ask for a new code."),
     "WRONG_CODE": (400, "That code is wrong. Check the SMS and try again."),
     "BAD_GOOGLE": (400, "Google sign-in could not be checked. Tap the Google button again."),
+
+ "PHONE_ACCOUNT": (
+        409,
+        "This email belongs to an account made with a phone code.Sign in with your number.",
+        
+    ),
+    "GOOGLE_MISMATCH": (
+        400,
+        "That Google account uses a different email from your Penzi account.",
+    ),
+    "GOOGLE_TAKEN": (
+        409,
+        "That Google account is already connected to another Penzi account.",
+    ),
 }
 
 
@@ -64,9 +79,7 @@ def _code_response(db: Session, outcome: CodeOutcome) -> CodeSent:
 
 
 def _signed_in_response(db: Session, outcome: SignedIn, response: Response) -> AccountOut:
-    # Commit BEFORE refusing: a wrong guess has to stay counted. If we raised
-    # first, the rollback would erase the attempt and the 5-guess limit would
-    # never trigger.
+
     db.commit()
     if outcome.error is not None:
         raise _fail(outcome.error)
@@ -74,7 +87,7 @@ def _signed_in_response(db: Session, outcome: SignedIn, response: Response) -> A
         COOKIE_NAME,
         outcome.token,
         max_age=settings.session_days * 24 * 3600,
-        httponly=True,  # JavaScript cannot read it
+        httponly=True,  
         samesite="lax",
         secure=settings.cookie_secure,
         path="/",
@@ -144,10 +157,31 @@ def google_signin(
     outcome = auth_service.signin_with_google(db, identity)
     return _signed_in_response(db, outcome, response)
 
-@router.get("/me", response_model=AccountOut)
-def me(account: Account = Depends(current_account)) -> AccountOut:
+
+
+@router.post("/google/link", response_model=AccountOut)
+def google_link(
+    body: GoogleCredential,
+    account: Account = Depends(current_account),
+    db: Session = Depends(get_db),
+) -> AccountOut:
+    identity = google_auth.verify(body.credential)
+    if identity is None:
+        raise _fail(AuthError.BAD_GOOGLE)
+    error = auth_service.link_google(db, account, identity)
+    if error is not None:
+        raise _fail(error)
+    db.commit()
     return AccountOut(phone=account.phone, email=account.email)
 
+
+@router.get("/me", response_model=MeOut)
+def me(account: Account = Depends(current_account)) -> MeOut:
+    return MeOut(
+        phone=account.phone,
+        email=account.email,
+        google_linked=account.google_sub is not None,
+    )
 
 @router.post("/logout")
 def logout(

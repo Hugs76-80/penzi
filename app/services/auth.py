@@ -24,6 +24,11 @@ class AuthError(StrEnum):
     EMAIL_TAKEN = "EMAIL_TAKEN"
 
     BAD_GOOGLE = "BAD_GOOGLE" 
+
+    PHONE_ACCOUNT = "PHONE_ACCOUNT"
+    GOOGLE_MISMATCH = "GOOGLE_MISMATCH"
+    GOOGLE_TAKEN = "GOOGLE_TAKEN"
+
 @dataclass(frozen=True)
 class CodeOutcome:
     error: AuthError | OtpError | None = None
@@ -141,11 +146,29 @@ def verify_signin(
         return SignedIn(error=error)
     return SignedIn(account=account, token=sessions.start(db, account, now))
 
-
 def signin_with_google(
     db: Session, google: GoogleIdentity, now: datetime | None = None
 ) -> SignedIn:
     account = account_repo.get_by_google_sub(db, google.sub)
     if account is None:
+        # Google has just proved this person owns google.email, so it is safe
+        # to say an account already exists for it (made with a phone code).
+        email = normalize_email(google.email)
+        if email is not None and account_repo.get_by_email(db, email) is not None:
+            return SignedIn(error=AuthError.PHONE_ACCOUNT)
         return SignedIn(error=AuthError.NO_ACCOUNT)
     return SignedIn(account=account, token=sessions.start(db, account, now))
+
+def link_google(
+    db: Session, account: Account, google: GoogleIdentity
+) -> AuthError | None:
+    """A signed-in person connects Google. Two proofs are needed: the session
+    proves the phone, and Google proves the email, which must be the account's."""
+    if normalize_email(google.email) != account.email:
+        return AuthError.GOOGLE_MISMATCH
+    owner = account_repo.get_by_google_sub(db, google.sub)
+    if owner is not None and owner.id != account.id:
+        return AuthError.GOOGLE_TAKEN
+    account.google_sub = google.sub
+    account.email_verified = True
+    return None

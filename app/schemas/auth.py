@@ -39,3 +39,6 @@ class GoogleEmail(BaseModel):
 
 class AuthConfig(BaseModel):
     google_client_id: str
+    
+class MeOut(AccountOut):
+    google_linked: bool

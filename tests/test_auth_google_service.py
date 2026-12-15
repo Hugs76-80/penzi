@@ -72,4 +72,4 @@ def test_google_signin_never_matches_on_email_alone(db):
     code = _signup_code(db, email=GOOGLE.email)
     auth.verify_signup(db, PHONE, code, GOOGLE.email)
     result = auth.signin_with_google(db, GOOGLE)
-    assert result.error == AuthError.NO_ACCOUNT
+    assert result.error == AuthError.PHONE_ACCOUNT
