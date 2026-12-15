@@ -373,3 +373,19 @@ def welcome_email_body(phone: str) -> str:
         f"Your account for {phone} is ready. Open the app and send start# to begin.\n\n"
         "Looking for your favourite hello and hardest goodbye."
     )
+
+
+def whatsapp_link(phone: str) -> str:
+    """wa.me wants the full number in digits only, which is how phones are stored."""
+    return f"https://wa.me/{phone}"
+
+
+def whatsapp_line(phone: str) -> str:
+    return f"Continue on WhatsApp: {whatsapp_link(phone)}"
+
+
+def accepted_notice(accepter_name: str, accepter_phone: str) -> str:
+    return (
+        f"Good news! {first_name(accepter_name)} accepted your request.\n"
+        + whatsapp_line(accepter_phone)
+    )

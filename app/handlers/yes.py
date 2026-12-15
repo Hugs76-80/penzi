@@ -11,4 +11,15 @@ def handle(db: Session, phone: str, args: list[str]) -> list[Reply]:
     outcome = contact.accept(db, phone)
     if outcome.error is not None:
         return [Reply(to=phone, text=error_text(outcome.error, settings.shortcode))]
-    return [Reply(to=phone, text=templates.profile_details(profile_of(outcome.other)))]
+
+    accepter, requester = outcome.me, outcome.other
+    details = templates.profile_details(profile_of(requester))
+    return [
+        # The person who said YES: the asker's details, plus a way to chat.
+        Reply(to=phone, text=f"{details}\n{templates.whatsapp_line(requester.phone)}"),
+        # The person who asked: told that it was accepted, with a link to chat.
+        Reply(
+            to=requester.phone,
+            text=templates.accepted_notice(accepter.name, accepter.phone),
+        ),
+    ]

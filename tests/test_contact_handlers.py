@@ -109,16 +109,24 @@ def test_yes_with_nothing_waiting(db):
     assert replies[0].text == templates.no_requests(CODE)
 
 
-def test_yes_sends_the_requesters_profile_and_notifies_nobody(db):
+def test_yes_sends_the_requesters_profile_and_tells_the_requester(db):
     jamal = person(db, "Male")
     maria = person(db, "Female")
     lookup.handle(db, jamal.phone, [maria.phone])
     replies = yes.handle(db, maria.phone, [])
-    assert len(replies) == 1
+    assert len(replies) == 2
+
+    # The person who said YES gets the asker's details and a WhatsApp link.
     assert replies[0].to == maria.phone
-    assert replies[0].text == templates.profile_details(profile_of(jamal))
+    assert replies[0].text == (
+        templates.profile_details(profile_of(jamal))
+        + "\n"
+        + templates.whatsapp_line(jamal.phone)
+    )
 
-
+    # The person who asked is told it was accepted, with a link to the accepter.
+    assert replies[1].to == jamal.phone
+    assert replies[1].text == templates.accepted_notice(maria.name, maria.phone)
 # ---------- through the dispatcher (checks the parser hands over the number) ----------
 
 
@@ -144,4 +152,8 @@ def test_dispatch_routes_yes(db):
     maria = person(db, "Female")
     dispatch(db, jamal.phone, local(maria))
     replies = dispatch(db, maria.phone, "YES")
-    assert replies[0].text == templates.profile_details(profile_of(jamal))
+    assert replies[0].text == (
+        templates.profile_details(profile_of(jamal))
+        + "\n"
+        + templates.whatsapp_line(jamal.phone)
+    )
