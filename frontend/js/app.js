@@ -12,6 +12,7 @@ const API = {
   config: "/api/auth/config",
   googleEmail: "/api/auth/google/email",
   googleSignin: "/api/auth/google/signin",
+  googleLink: "/api/auth/google/link",
 };
 const POLL_MS = 5000;
 const EMAIL_SHAPE = /^\S+@\S+\.\S+$/;
@@ -41,6 +42,9 @@ const els = {
   googleBlock: $("google-block"),
   googleButton: $("google-button"),
   emailVerified: $("email-verified"),
+  connectBlock: $("connect-google"),
+  connectButton: $("connect-google-button"),
+  connectError: $("connect-error"),
   chat: $("chat"),
   who: $("who"),
   logout: $("logout"),
@@ -131,12 +135,32 @@ function showDetailsError(info) {
 }
 
 /* ---- bubbles ---- */
+const WA_LINK = /https:\/\/wa\.me\/\d{9,15}/g;
+
+// Turns plain text into page content. Only wa.me links become clickable;
+// everything else stays plain text, so a message can never inject markup.
+function linkify(text) {
+  const value = String(text);
+  const fragment = document.createDocumentFragment();
+  let last = 0;
+  for (const match of value.matchAll(WA_LINK)) {
+    fragment.append(document.createTextNode(value.slice(last, match.index)));
+    const link = document.createElement("a");
+    link.href = match[0];
+    link.textContent = match[0].replace("https://", "");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    fragment.append(link);
+    last = match.index + match[0].length;
+  }
+  fragment.append(document.createTextNode(value.slice(last)));
+  return fragment;
+}
 
 function addBubble(text, kind, when) {
   const bubble = document.createElement("div");
   bubble.className = `bubble bubble--${kind}`;
-  bubble.append(document.createTextNode(text)); // text only: never HTML
-
+  bubble.append(linkify(text)); // text plus wa.me links only, never raw markup
   if (kind !== "note") {
     const time = document.createElement("time");
     const date = when ? new Date(when) : new Date();
@@ -261,6 +285,7 @@ function showChat() {
   resetThread();
   refresh();
   startPolling();
+  refreshAccount();
   els.message.focus();
 }
 
@@ -272,14 +297,71 @@ function sessionEnded() {
 /* ---- Continue with Google ---- */
 
 let googleStarted = false;
+let googleReady = false; // the Google library is set up and the Client ID is known
+let connectRendered = false; // the "Connect Google" button has been drawn once
 
 function clearGoogle() {
   googleCredential = null;
   els.email.readOnly = false;
   els.emailVerified.hidden = true;
 }
+async function refreshAccount() {
+  // Sign-in replies carry only phone and email; /me also says if Google is linked.
+  try {
+    const result = await api(API.me);
+    if (result.ok && result.data && result.data.phone) {
+      account = result.data;
+      updateConnectGoogle();
+    }
+  } catch {
+    /* offline: the strip simply stays hidden */
+  }
+}
+
+function updateConnectGoogle() {
+  const show = Boolean(account) && account.google_linked === false && googleReady;
+  els.connectBlock.hidden = !show;
+  if (!show) return;
+  if (!connectRendered) {
+    connectRendered = true;
+    window.google.accounts.id.renderButton(els.connectButton, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "rectangular",
+      width: Math.min(400, els.connectButton.parentElement.clientWidth || 320),
+    });
+  }
+}
+
+async function linkGoogle(credential) {
+  els.connectError.hidden = true;
+  try {
+    const result = await api(API.googleLink, { method: "POST", body: { credential } });
+    if (!result.ok) {
+      if (result.status === 401) {
+        sessionEnded();
+        return;
+      }
+      showError(els.connectError, errorInfo(result).message);
+      return;
+    }
+    account = { ...account, google_linked: true };
+    updateConnectGoogle();
+    addBubble("Google is connected. You can sign in with it next time.", "note");
+  } catch {
+    showError(els.connectError, OFFLINE);
+  }
+}
 
 async function onGoogleCredential(response) {
+  if (account) {
+    // Already signed in: this is the "Connect Google" button, not sign-in/sign-up.
+    linkGoogle(response.credential);
+    return;
+  }
+  
   clearErrors();
   try {
     if (mode === "signin") {
@@ -328,10 +410,11 @@ async function initGoogle() {
     const result = await api(API.config);
     clientId = (result.ok && result.data && result.data.google_client_id) || "";
   } catch {
-    
+    /* no Google button this time */
   }
   if (!clientId) return;
   window.google.accounts.id.initialize({ client_id: clientId, callback: onGoogleCredential });
+  els.googleBlock.hidden = false;
 google.accounts.id.renderButton(els.googleButton, {
   type: "standard",
   theme: "outline",
@@ -340,7 +423,9 @@ google.accounts.id.renderButton(els.googleButton, {
   shape: "rectangular",
   width: Math.min(400, els.googleButton.parentElement.clientWidth || 320),
 });
-  els.googleBlock.hidden = false;
+  googleReady = true;
+  updateConnectGoogle();
+  
 }
 window.onGoogleLibraryLoad = initGoogle; // Google calls this when its script has loaded
 initGoogle(); // in case it loaded before this file ran

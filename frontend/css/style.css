@@ -362,3 +362,26 @@ label { display: block; font-weight: 700; margin-bottom: 8px; }
   opacity: 0.01;
   z-index: 2;
 }
+/* ---- Connect Google strip and WhatsApp links ---- */
+.connect-google {
+  padding: 12px 16px;
+  background: #fff5f6;
+  border-bottom: 1px solid var(--line, #eadfe0);
+}
+
+.connect-text {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  color: #333333;
+}
+
+.bubble a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  word-break: break-all;
+}
+/* The "Connect Google" strip is not shown inside the chat. */
+.connect-google {
+  display: none !important;
+}
